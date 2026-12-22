@@ -1,38 +1,86 @@
-/* GENERATED from design/tokens.json by design/gen_tokens.py. Do not edit. */
+/* Opendive Liquid Glass design tokens.
+   Base palette (Black, Graphite, Cloud, Blue) is kept for compatibility with all JS-rendered components.
+   Liquid Glass adds cyan / purple / mint accents, translucent surfaces and blur strengths. */
+@font-face {
+  font-family: "Geist";
+  src: url("fonts/geist-latin-var.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("fonts/geist-mono-latin-var.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
-  --black: #06080C;
-  --graphite: #12161D;
-  --cloud: #F4F7FB;
-  --blue: #2563EB;
-  --black-rgb: 6, 8, 12;
-  --graphite-rgb: 18, 22, 29;
-  --cloud-rgb: 244, 247, 251;
-  --blue-rgb: 37, 99, 235;
-  --text-secondary: rgba(var(--cloud-rgb), 0.62);
-  --text-tertiary: rgba(var(--cloud-rgb), 0.45);
-  --text-placeholder: rgba(var(--cloud-rgb), 0.45);
-  --border: rgba(var(--cloud-rgb), 0.07);
-  --border-strong: rgba(var(--cloud-rgb), 0.14);
-  --ring: rgba(var(--cloud-rgb), 0.1);
-  --hover: rgba(var(--cloud-rgb), 0.05);
-  --active: rgba(var(--cloud-rgb), 0.07);
-  --pressed: rgba(var(--cloud-rgb), 0.07);
-  --disabled: rgba(var(--cloud-rgb), 0.4);
-  --overlay: rgba(var(--black-rgb), 0.8);
-  --blue-soft: rgba(var(--blue-rgb), 0.14);
-  --blue-ring: rgba(var(--blue-rgb), 0.55);
+  /* ---------------------------------------------------- base palette */
+  --black: #05070B;
+  --graphite: #0C1118;
+  --cloud: #F2F7FC;
+  --blue: #38E1FF;
+  --black-rgb: 5, 7, 11;
+  --graphite-rgb: 12, 17, 24;
+  --cloud-rgb: 242, 247, 252;
+  --blue-rgb: 56, 225, 255;
+
+  /* ------------------------------------------------- liquid glass accents */
+  --cyan: #38E1FF;
+  --cyan-rgb: 56, 225, 255;
+  --purple: #A66BFF;
+  --purple-rgb: 166, 107, 255;
+  --mint: #5CF2B6;
+  --mint-rgb: 92, 242, 182;
+  --danger: #FF7A8A;
+  --danger-rgb: 255, 122, 138;
+
+  /* ----------------------------------------------------- text and borders */
+  --text-secondary: rgba(var(--cloud-rgb), 0.68);
+  --text-tertiary: rgba(var(--cloud-rgb), 0.46);
+  --text-placeholder: rgba(var(--cloud-rgb), 0.42);
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --ring: rgba(255, 255, 255, 0.12);
+  --hover: rgba(255, 255, 255, 0.07);
+  --active: rgba(255, 255, 255, 0.1);
+  --pressed: rgba(255, 255, 255, 0.08);
+  --disabled: rgba(var(--cloud-rgb), 0.38);
+  --overlay: rgba(3, 5, 9, 0.62);
+  --blue-soft: rgba(var(--cyan-rgb), 0.14);
+  --blue-ring: rgba(var(--cyan-rgb), 0.6);
   --black-soft: rgba(var(--black-rgb), 0.45);
-  --switch-off: rgba(var(--cloud-rgb), 0.16);
-  --radius-control: 7px;
-  --radius-card: 10px;
-  --radius-panel: 10px;
-  --radius-chip: 6px;
+  --switch-off: rgba(255, 255, 255, 0.16);
+
+  /* ----------------------------------------------------- glass system */
+  --glass-bg: rgba(11, 15, 23, 0.55);
+  --glass-bg-strong: rgba(9, 12, 19, 0.74);
+  --glass-bg-soft: rgba(255, 255, 255, 0.045);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-border-strong: rgba(255, 255, 255, 0.22);
+  --glass-highlight: rgba(255, 255, 255, 0.2);
+  --glass-blur: 22px;
+  --glass-blur-strong: 32px;
+  --glass-saturate: 150%;
+  --glass-shadow: 0 22px 60px rgba(0, 0, 0, 0.55), 0 2px 10px rgba(0, 0, 0, 0.35);
+  --glass-shadow-sm: 0 10px 28px rgba(0, 0, 0, 0.4);
+  --glass-fill: linear-gradient(145deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.015) 42%, rgba(255, 255, 255, 0.035));
+
+  /* --------------------------------------------------------- geometry */
+  --radius-control: 11px;
+  --radius-card: 20px;
+  --radius-panel: 24px;
+  --radius-chip: 999px;
   --radius-pill: 999px;
-  --radius-island-compact: 18px;
-  --radius-island-expanded: 30px;
+  --radius-island-compact: 999px;
+  --radius-island-expanded: 34px;
   --radius-cursor-bar: 16px;
-  --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "Cascadia Mono", Consolas, monospace;
+
+  /* ----------------------------------------------------------- type */
+  --font-sans: "Geist", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Geist Mono", "Cascadia Mono", Consolas, monospace;
   --fs-base: 13px;
   --fs-10: 10px;
   --fs-11: 11px;
@@ -44,19 +92,24 @@
   --fs-17: 17px;
   --fs-20: 20px;
   --fs-28: 28px;
-  --lh: 1.4;
-  --ease-spring: cubic-bezier(0.2, 0.9, 0.3, 1.15);
+  --lh: 1.45;
+
+  /* ----------------------------------------------------------- motion */
+  --ease-spring: cubic-bezier(0.2, 0.9, 0.3, 1.12);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --dur-fast: 120ms;
-  --dur-base: 220ms;
-  --dur-slow: 360ms;
-  --dur-page: 360ms;
+  --ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-fast: 140ms;
+  --dur-base: 240ms;
+  --dur-slow: 420ms;
+  --dur-page: 380ms;
   --dur-morph: 560ms;
-  --hover-scale: 1.03;
+  --hover-scale: 1.02;
   --press-scale: 0.96;
-  --stagger: 40ms;
-  --page-shift: 8px;
-  --content-blur: 6px;
+  --stagger: 45ms;
+  --page-shift: 10px;
+  --content-blur: 8px;
+
+  /* ----------------------------------------------------------- spacing */
   --space-2: 2px;
   --space-4: 4px;
   --space-6: 6px;
@@ -73,13 +126,13 @@
   --space-40: 40px;
   --space-48: 48px;
   --sidebar-w: 220px;
-  --settings-nav-w: 150px;
-  --control-h: 30px;
+  --settings-nav-w: 176px;
+  --control-h: 32px;
   --pill-h: 36px;
-  --toggle-w: 32px;
-  --toggle-h: 18px;
-  --toggle-knob: 14px;
-  --sidebar-item-h: 30px;
-  --settings-item-h: 28px;
+  --toggle-w: 34px;
+  --toggle-h: 19px;
+  --toggle-knob: 15px;
+  --sidebar-item-h: 34px;
+  --settings-item-h: 32px;
   --icon-size: 17px;
 }

@@ -235,14 +235,14 @@ def test_cursor_bar_flip_and_follow_are_in_overlay_source():
 def test_design_tokens_are_single_source():
     tokens = json.loads((ROOT / "design" / "tokens.json").read_text(encoding="utf-8"))
     flat = json.dumps(tokens).lower().replace(" ", "")
-    for colour in ("#06080c", "#12161d", "#f4f7fb", "#2563eb"):
+    for colour in ("#05070b", "#0c1118", "#f2f7fc", "#38e1ff"):
         assert colour in flat, colour
-    for easing in ("cubic-bezier(0.2,0.9,0.3,1.15)", "cubic-bezier(0.16,1,0.3,1)"):
+    for easing in ("cubic-bezier(0.2,0.9,0.3,1.12)", "cubic-bezier(0.16,1,0.3,1)"):
         assert easing in flat, easing
-    for duration in (120, 220, 360, 560):
+    for duration in (140, 240, 420, 560):
         assert str(duration) in flat
     css = (WEB / "tokens.css").read_text(encoding="utf-8")
-    for colour in ("#06080C", "#12161D", "#F4F7FB", "#2563EB"):
+    for colour in ("#05070B", "#0C1118", "#F2F7FC", "#38E1FF"):
         assert colour in css, colour
     style = (WEB / "style.css").read_text(encoding="utf-8")
     for colour in ("#06080C", "#12161D", "#F4F7FB", "#2563EB", "#06080c", "#12161d", "#f4f7fb", "#2563eb"):
@@ -293,7 +293,7 @@ def test_logo_assets_used_by_ui_exist_and_assets_only():
     assert "assets-logo" not in build
 
 
-def test_web_ui_uses_v25_palette_flat_surfaces_and_copy():
+def test_web_ui_uses_glass_surfaces_and_copy():
     html = (WEB / "index.html").read_text(encoding="utf-8")
     js = (WEB / "app.js").read_text(encoding="utf-8")
     css = (WEB / "style.css").read_text(encoding="utf-8")
@@ -302,23 +302,27 @@ def test_web_ui_uses_v25_palette_flat_surfaces_and_copy():
     assert "Freefall" not in all_web
     assert "2.5.0" in js
     assert "2.2.0" not in all_web
-    # Flat system: no glass blur or gradients or glow in UI CSS.
+    # Glass system (v3.0): translucent blur surfaces with gradient light and soft glows.
     low = css.lower()
-    for banned in ("backdrop-filter", "linear-gradient", "radial-gradient", "box-shadow: 0 0 20px"):
-        assert banned not in low, banned
+    for needed in ("backdrop-filter", "linear-gradient", "radial-gradient"):
+        assert needed in low, needed
     # Motion tokens and reduced-motion support.
     assert "prefers-reduced-motion" in css
     assert "var(--ease-spring" in css or "var(--spring" in css or "cubic-bezier" in css
-    # Old six-state glass island copy is gone.
-    assert "Liquid Glass" not in js and "Liquid Glass" not in css
     # Legacy voice toggle chip is removed (comment only).
     assert 'id="voiceToggle"' not in html
+    # Liquid Glass views and the Dynamic Island capsule exist.
+    for element_id in ("dynamicIsland", "view-dashboard", "view-activity", "voiceViz"):
+        assert f'id="{element_id}"' in html, element_id
+    # All six original states plus the extra states are handled by the capsule.
+    for state in ("idle", "listening", "thinking", "speaking", "acting", "error", "confirm", "done", "paused", "stopped"):
+        assert f"data-state=\"{state}\"" in css or f"state: '{state}'" in js, state
 
 
 def test_settings_pages_and_voice_hotkey_ui_present():
     js = (WEB / "app.js").read_text(encoding="utf-8")
-    for label in ("General", "AI Providers", "Models", "Voice & Speech", "Computer Control",
-                  "Screen Capture", "Safety & Permissions", "Keyboard Shortcuts"):
+    for label in ("Appearance", "AI Providers", "Models", "Voice & Speech", "Screen Capture",
+                  "PC Automation", "Privacy & Security", "Keyboard Shortcuts", "Advanced", "About"):
         assert label in js, label
     assert "voice_hotkey" in js
     assert "voice_hotkey_ignore_text_fields" in js
@@ -329,3 +333,4 @@ def test_settings_pages_and_voice_hotkey_ui_present():
     assert "settings-nav" in html
     # Cursor bar / island pages are reachable from the sidebar.
     assert 'data-view="assistant"' in html and 'data-view="workflows"' in html and 'data-view="settings"' in html
+    assert 'data-view="dashboard"' in html and 'data-view="activity"' in html

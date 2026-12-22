@@ -127,6 +127,15 @@ const S = {
   conn: null,
   showProviderSetup: false,
   recordingVoiceHotkey: false,
+  // Glass UI additions (all driven by real state, never mock data).
+  trace: [],
+  lastLine: null,
+  speaking: false,
+  ttsSpeaking: false,
+  playAnalyser: null,
+  vizRaf: 0,
+  vizMic: null,
+  vizPlay: null,
 };
 
 const MODE_LABEL = { 'dry-run': 'Dry run', 'guide': 'Guide', 'drive': 'Drive' };
@@ -279,6 +288,8 @@ function applySnapshot(snap) {
   renderTasks();
   updateStateLine();
   updateLiveUI();
+  updatePanels();
+  renderActivityView();
   renderDraftCard();
   updateSetupBanner();
   maybeAutoLive();
@@ -360,6 +371,7 @@ function updateTopbar() {
   // greeting
   const hour = new Date().getHours();
   $('#greeting').textContent = hour < 5 ? 'Working late' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  updatePanels();
   updateLiveUI();
 }
 
@@ -374,21 +386,234 @@ function providerReady(s) {
 
 function renderModeUI() {
   const eff = effectiveMode();
-  $$('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === (S.settings.mode || 'dry-run')));
-  $('#modeSeg button[data-mode="drive"]').title = S.settings.drive_consent ? 'Real mouse and keyboard control' : 'Real control — asks for your permission first';
+  const chosen = S.settings.mode || 'dry-run';
+  $$('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === chosen));
+  const driveBtn = $('#modeSeg button[data-mode="drive"]');
+  if (driveBtn) driveBtn.title = S.settings.drive_consent ? 'Real mouse and keyboard control' : 'Real control — asks for your permission first';
   const chip = $('#modeChip');
-  if (chip) { chip.textContent = MODE_LABEL[eff] || eff; chip.className = 'mode-badge' + (eff === (S.settings.mode || 'dry-run') ? ' on' : ''); }
+  if (chip) { chip.textContent = MODE_LABEL[eff] || eff; chip.className = 'mode-badge' + (eff === chosen ? ' on' : ''); }
+  updatePanels();
 }
 
 function updateStateLine() {
   const label = (S.snap && S.snap.label) || 'Idle';
-  const busy = ['Thinking', 'Working', 'Acting', 'Verifying'].includes(label);
+  const busy = ['Thinking', 'Working', 'Acting', 'Executing', 'Verifying'].includes(label);
   const line = $('#stateLine'), text = $('#stateText');
   if (line) line.className = 'state-line' + (busy ? ' busy' : '');
   if (text) text.textContent = label;
   const stopBtn = $('#stopBtn');
   if (stopBtn) { stopBtn.hidden = !busy; stopBtn.classList.toggle('danger', true); }
+  updateIsland();
 }
+
+// ===================================================== Glass UI helpers
+// Everything below reads live state (snapshot, mic, tasks, settings). No mock data.
+function trimp(s, n) { s = String(s == null ? '' : s); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+
+function pushTrace(cls, ico, text, meta) {
+  S.trace.push({ cls: cls || 'thinking', ico: ico || 'spark', text: String(text || ''), meta: meta || '', ts: Date.now() });
+  if (S.trace.length > 200) S.trace.shift();
+  if (S.view === 'activity') renderActivityView();
+  return S.trace.length - 1;
+}
+
+function renderActivityView() {
+  const host = $('#activityTimeline');
+  if (!host) return;
+  if (!S.trace.length) {
+    host.replaceChildren(h('div', { class: 'act-empty' }, h('b', { text: 'Nothing yet' }), h('span', { text: 'Actions, answers, commands and stops appear here in order.' })));
+    return;
+  }
+  const labels = { user: 'You', agent: 'Response', cmd: 'Command', thinking: 'Thinking', stop: 'Stopped', error: 'Error' };
+  const rows = [];
+  for (let i = S.trace.length - 1; i >= 0; i--) {
+    const t = S.trace[i];
+    let time = '';
+    try { time = new Date(t.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }); } catch (e) {}
+    const chipCls = t.cls === 'error' ? 'err' : t.cls === 'agent' ? 'ok' : t.cls === 'cmd' ? 'accent' : t.cls === 'stop' ? 'warn' : 'teal';
+    rows.push(h('div', { class: 'tl-item ' + t.cls },
+      h('span', { class: 'tl-time', text: time }),
+      h('span', { class: 'tl-dot' }, icon(t.ico || 'spark')),
+      h('div', { class: 'tl-body' },
+        h('div', { class: 'tl-text', text: t.text }),
+        h('span', { class: 'chip tl-chip ' + chipCls, text: t.meta || labels[t.cls] || 'Event' }))));
+  }
+  host.replaceChildren(...rows);
+}
+
+function islandInfo() {
+  const label = (S.snap && S.snap.label) || 'Idle';
+  const l = String(label).toLowerCase();
+  const ms = S.micState || {};
+  const snap = S.snap || {};
+  const err = (ms.state === 'ERROR' && (ms.error || 'Microphone error')) || (snap.status === 'error' && !snap.connected && (snap.error || 'Connection error')) || '';
+  const active = ((snap.tasks || []).find(t => t.state === 'active')) || null;
+  if (err) return { state: 'error', label, detail: trimp(err, 110) };
+  if (l.includes('stop')) return { state: 'stopped', label, detail: 'Stopped. Every key and button is released.' };
+  if (l.includes('pause')) return { state: 'paused', label, detail: 'Paused. Say or type “continue” to resume, or press Stop.' };
+  if (l.includes('confirm') || (S.gateEl && /confirm/i.test(S.gateEl.textContent || ''))) return { state: 'confirm', label, detail: 'A risky action needs your answer on the Island.' };
+  if (l.includes('complet') || l.includes('done') || l.includes('finish')) return { state: 'done', label, detail: 'Task complete.' };
+  if (l.includes('think') || ms.state === 'THINKING') return { state: 'thinking', label, detail: 'Thinking through the next step…' };
+  if (l.includes('work') || l.includes('act') || l.includes('execut') || l.includes('verif') || ms.state === 'EXECUTING') {
+    return { state: 'acting', label, detail: active ? trimp(active.title || 'Task', 110) : 'Working on your task…' };
+  }
+  if (ms.state === 'SPEAKING' || S.ttsSpeaking || S.speaking || playSources.size > 0) return { state: 'speaking', label, detail: 'Opendive is speaking…' };
+  if (S.ptt || ['LISTENING', 'SPEECH_DETECTED', 'TRANSCRIBING'].includes(ms.state) || l.includes('listen') || l.includes('hear')) {
+    return { state: 'listening', label, detail: ms.state === 'SPEECH_DETECTED' ? 'Hearing you…' : ms.state === 'TRANSCRIBING' ? 'Transcribing…' : 'Listening — speak now.' };
+  }
+  return { state: 'idle', label, detail: 'Ready when you are. Type a command or hold the mic.' };
+}
+
+function updateIsland() {
+  const island = $('#dynamicIsland');
+  if (!island) return;
+  const info = islandInfo();
+  if (island.dataset.state !== info.state) island.dataset.state = info.state;
+  const line = $('#islandLine');
+  if (line) {
+    let txt = info.detail;
+    if ((info.state === 'idle' || info.state === 'listening') && S.lastLine) {
+      txt = (S.lastLine.role === 'you' ? 'You: ' : 'Opendive: ') + trimp(S.lastLine.text, 120);
+    }
+    if (line.textContent !== txt) line.textContent = txt;
+  }
+  const sysAct = $('#sysActivity');
+  if (sysAct) sysAct.textContent = info.label;
+  const dst = $('#dashStateText');
+  if (dst) dst.textContent = info.label;
+  const dsl = $('#dashStateLine');
+  if (dsl) dsl.className = 'state-line' + (['thinking', 'acting'].includes(info.state) ? ' busy' : '');
+  ensureViz();
+  return info;
+}
+
+function updatePanels() {
+  const s = S.settings || {};
+  const snap = S.snap || {};
+  const conn = defaultConn();
+  const eff = effectiveMode();
+  const p = S.providers.find(x => x.id === s.provider);
+  const chosen = s.mode || 'dry-run';
+
+  const setText = (sel, text) => { const el = $(sel); if (el && el.textContent !== text) el.textContent = text; };
+  let provName = conn.mode === 'default' ? 'Opendive default' : (p ? p.name : (s.provider || '—'));
+  if (conn.mode === 'default' && conn.state === 'error') provName = conn.title || 'Default unavailable';
+  const modelName = s.provider === 'fake' ? 'Scripted demo' : (s.model || '—');
+  const tasks = snap.tasks || [];
+  const active = tasks.find(t => t.state === 'active') || tasks[0] || null;
+  const captureNote = snap.capture_note || '';
+  const privateOn = s.capture === 'app';
+
+  setText('#sysMode', (MODE_LABEL[eff] || eff) + (eff !== chosen ? ' (limited)' : ''));
+  setText('#sysPerm', s.drive_consent ? 'Mouse & keyboard allowed' : 'Mouse & keyboard off');
+  setText('#sysProvider', provName);
+  setText('#sysModel', modelName);
+  setText('#sysCapture', captureNote || ('Display ' + ((Number(s.display) || 0) + 1) + ' · ' + (s.fps || '—') + ' fps'));
+  setText('#activeTaskTitle', active ? trimp(active.title || 'Task', 44) : 'No active task');
+
+  setText('#dashModeChip', (MODE_LABEL[eff] || eff) + (eff !== chosen ? ' · limited' : ''));
+  $$('[data-dash-mode]').forEach(b => b.classList.toggle('on', b.dataset.dashMode === chosen));
+  setText('#permMouse', s.drive_consent ? 'Allowed' : 'Off');
+  setText('#permConsent', s.drive_consent ? 'Granted' : 'Not granted');
+  setText('#permCapture', privateOn ? (captureNote || 'Private window only') : (captureNote || 'Whole screen · ready'));
+  setText('#permPrivate', privateOn ? 'On · ' + (s.target_app || 'one app') : 'Off');
+  const toggleRow = (sel, on) => { const el = $(sel); if (el) el.classList.toggle('on', !!on); };
+  toggleRow('#permMouseRow', s.drive_consent);
+  toggleRow('#permConsentRow', s.drive_consent);
+  toggleRow('#permCaptureRow', !captureNote || !/fail|error|blocked/i.test(String(captureNote)));
+  toggleRow('#permPrivateRow', privateOn);
+  const safety = s.safety_mode === 'max' ? 'max' : 'normal';
+  $$('[data-safety]').forEach(b => { b.classList.toggle('on', b.dataset.safety === safety); b.setAttribute('aria-pressed', b.dataset.safety === safety ? 'true' : 'false'); });
+
+  const wfs = S.workflows || [];
+  const enabled = wfs.filter(w => w.enabled).length;
+  setText('#dashWfSummary', wfs.length ? `${wfs.length} workflow${wfs.length === 1 ? '' : 's'} · ${enabled} enabled` : 'No workflows yet. Create one in Workflows or ask in Live.');
+}
+
+// --------------------------------------------- voice visualizer (real audio)
+const VIZ_COLORS = { idle: '170, 205, 230', listening: '56, 225, 255', thinking: '166, 107, 255', speaking: '92, 242, 182', acting: '56, 225, 255', error: '255, 122, 138', confirm: '166, 107, 255', done: '92, 242, 182', paused: '180, 200, 220', stopped: '180, 200, 220' };
+const REDUCED_MOTION = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+function roundRectPath(g, x, y, w, hgt, r) {
+  r = Math.min(r, w / 2, hgt / 2);
+  g.beginPath();
+  g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + hgt, r); g.arcTo(x + w, y + hgt, x, y + hgt, r);
+  g.arcTo(x, y + hgt, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+function drawViz(now) {
+  const canvas = $('#voiceViz');
+  if (!canvas) return;
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const g = canvas.getContext('2d');
+  if (!g) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = Math.max(1, Math.round(rect.width * dpr)), hgt = Math.max(1, Math.round(rect.height * dpr));
+  if (canvas.width !== w || canvas.height !== hgt) { canvas.width = w; canvas.height = hgt; }
+  const st = ($('#dynamicIsland') && $('#dynamicIsland').dataset.state) || 'idle';
+  const ms = S.micState || {};
+  const bars = 48;
+  const gap = w / bars;
+  const bw = Math.max(1.5 * dpr, gap * 0.42);
+  let freq = null;
+  if (S.mic && S.mic.analyser && S.mic.mode) {
+    if (!S.vizMic || S.vizMic.length !== S.mic.analyser.frequencyBinCount) S.vizMic = new Uint8Array(S.mic.analyser.frequencyBinCount);
+    S.mic.analyser.getByteFrequencyData(S.vizMic); freq = S.vizMic;
+  } else if (S.playAnalyser && playSources.size) {
+    if (!S.vizPlay || S.vizPlay.length !== S.playAnalyser.frequencyBinCount) S.vizPlay = new Uint8Array(S.playAnalyser.frequencyBinCount);
+    S.playAnalyser.getByteFrequencyData(S.vizPlay); freq = S.vizPlay;
+  }
+  const color = VIZ_COLORS[st] || VIZ_COLORS.idle;
+  const t = now / 1000;
+  g.clearRect(0, 0, w, hgt);
+  g.fillStyle = 'rgba(' + color + ',' + (st === 'idle' ? '0.48' : '0.9') + ')';
+  for (let i = 0; i < bars; i++) {
+    let amp = 0;
+    if (freq) {
+      const idx = Math.floor((i / bars) * freq.length * 0.7);
+      amp = (freq[idx] || 0) / 255;
+    } else if (st === 'speaking') {
+      amp = 0.22 + 0.66 * Math.abs(Math.sin(t * 6 + i * 0.45)) * (0.55 + 0.45 * Math.sin(t * 2.3 + i * 0.13));
+    } else if (st === 'thinking') {
+      const pos = (t * 0.9) % 1.6 - 0.3;
+      amp = 0.16 + 0.5 * Math.exp(-Math.pow((i / bars - pos) * 6, 2));
+    } else if (st === 'acting') {
+      amp = 0.16 + 0.34 * (0.5 + 0.5 * Math.sin(t * 3 + i * 0.22));
+    } else if (st === 'listening') {
+      const wob = Math.abs(Math.sin(t * 3 + i * 0.35));
+      amp = (S.ptt || ms.state === 'SPEECH_DETECTED') ? 0.18 + 0.36 * wob : 0.07 + 0.08 * wob;
+    } else if (st === 'error') {
+      amp = 0.13 + 0.04 * Math.abs(Math.sin(t * 4 + i));
+    } else if (st === 'done') {
+      amp = 0.1 + 0.22 * Math.abs(Math.sin(t * 1.8 + i * 0.2));
+    } else {
+      amp = 0.05 + 0.035 * Math.abs(Math.sin(t * 1.2 + i * 0.3));
+    }
+    if (REDUCED_MOTION) amp = Math.min(amp, 0.18);
+    const bh = Math.max(2 * dpr, amp * hgt * 0.92);
+    const x = (i + 0.5) * gap;
+    roundRectPath(g, x - bw / 2, hgt / 2 - bh / 2, bw, bh, bw / 2);
+    g.fill();
+  }
+}
+function vizNeeded() {
+  const st = ($('#dynamicIsland') && $('#dynamicIsland').dataset.state) || 'idle';
+  return !!((S.mic && S.mic.analyser) || S.playAnalyser && playSources.size > 0 || S.ttsSpeaking || S.ptt || ['listening', 'speaking', 'thinking', 'acting'].includes(st));
+}
+function ensureViz() {
+  if (REDUCED_MOTION) { drawViz(performance.now()); return; }
+  if (vizNeeded() && !S.vizRaf) {
+    const loop = (now) => {
+      S.vizRaf = 0;
+      if (!vizNeeded()) { drawViz(performance.now()); return; }
+      drawViz(now);
+      S.vizRaf = requestAnimationFrame(loop);
+    };
+    S.vizRaf = requestAnimationFrame(loop);
+  } else if (!S.vizRaf) {
+    drawViz(performance.now());
+  }
+}
+window.addEventListener('resize', () => { drawViz(performance.now()); });
 
 // ------------------------------------------------------------------ activity
 const EV_ICON = { user: 'user', agent: 'bot', cmd: 'cmd', thinking: 'spark', stop: 'stop', error: 'alert' };
@@ -422,6 +647,7 @@ function appendEvent(cls, ico, text, meta) {
   list.append(ev);
   pruneActivity();
   scrollActivity();
+  pushTrace(cls, ico, text, '');
   return ev;
 }
 
@@ -430,10 +656,14 @@ function addThinking(text) {
   const list = $('#activityList');
   if (S.gateEl && S.gateEl.parentNode === list) {
     S.gateEl.querySelector('.ev-text').textContent = text || 'Checking the next step…';
+    S.lastLine = { role: 'ai', text: text || 'Checking the next step…' };
     scrollActivity();
+    updateIsland();
     return;
   }
   S.gateEl = appendEvent('thinking', 'spark', text || 'Checking the next step…');
+  S.lastLine = { role: 'ai', text: text || 'Checking the next step…' };
+  updateIsland();
 }
 
 function addUserTrace(text) {
@@ -448,6 +678,8 @@ function addUserTrace(text) {
     draftEl.querySelector('.ev-text').textContent = text;
     draftEl.classList.remove('live-draft');
     S.lastLiveEls.user = null;
+    S.lastLine = { role: 'you', text };
+    updateIsland();
     return;
   }
   body.append(h('div', { class: 'ev-text', text }));
@@ -455,6 +687,9 @@ function addUserTrace(text) {
   list.append(ev);
   pruneActivity();
   scrollActivity();
+  pushTrace('user', 'user', text, '');
+  S.lastLine = { role: 'you', text };
+  updateIsland();
 }
 
 function addAgentTrace(text, spoken) {
@@ -479,6 +714,9 @@ function addAgentTrace(text, spoken) {
     pruneActivity();
     scrollActivity();
   }
+  pushTrace('agent', 'bot', text, '');
+  S.lastLine = { role: 'ai', text };
+  updateIsland();
   if (spoken) speak(text);
 }
 
@@ -496,6 +734,7 @@ function addCommandTrace(data) {
   list.append(ev);
   pruneActivity();
   scrollActivity();
+  pushTrace('cmd', 'cmd', data.text || '', mode === 'drive' ? 'Drive' : mode === 'guide' ? 'Guide' : 'Dry run');
 }
 
 function addStopTrace(text) {
@@ -508,6 +747,8 @@ function addStopTrace(text) {
   list.append(ev);
   pruneActivity();
   scrollActivity();
+  pushTrace('stop', 'stop', text, '');
+  updateIsland();
 }
 
 function appendLiveTranscript(role, text, final) {
@@ -523,10 +764,17 @@ function appendLiveTranscript(role, text, final) {
     el.append(body);
     list.append(el);
     pruneActivity();
+    el._traceIdx = pushTrace(role === 'user' ? 'user' : 'agent', role === 'user' ? 'user' : 'bot', text, 'Live transcript');
     S.lastLiveEls[role] = el;
   } else {
     el.querySelector('.ev-text').textContent = text;
+    if (el._traceIdx != null && S.trace[el._traceIdx]) {
+      S.trace[el._traceIdx].text = text;
+      if (S.view === 'activity') renderActivityView();
+    }
   }
+  S.lastLine = { role: role === 'user' ? 'you' : 'ai', text };
+  updateIsland();
   if (final) { el.classList.remove('live-draft'); if (S.lastLiveEls[role] === el) S.lastLiveEls[role] = null; }
   scrollActivity();
 }
@@ -550,12 +798,13 @@ function renderTasks() {
     row.append(h('span', { class: chipCls, text: state === 'active' ? 'running' : state || 'task' }));
     const actions = h('div', { class: 'task-actions' });
     if (state !== 'active') {
-      actions.append(h('button', { class: 'icon-btn', title: 'Activate this task', onclick: () => taskAction('activate', t.task_id), html: '<svg><use href="#i-play"/></svg>' }));
+      actions.append(h('button', { class: 'icon-btn', title: 'Activate this task', onclick: () => taskAction('activate', t.task_id) }, icon('play')));
     }
-    actions.append(h('button', { class: 'icon-btn', title: 'Dismiss', onclick: () => taskAction('dismiss', t.task_id), html: '<svg><use href="#i-close-task"/></svg>' }));
+    actions.append(h('button', { class: 'icon-btn', title: 'Dismiss', onclick: () => taskAction('dismiss', t.task_id) }, icon('close-task')));
     row.append(actions);
     list.append(row);
   }
+  updatePanels();
 }
 
 async function taskAction(op, task_id) {
@@ -613,7 +862,10 @@ function stopPlayback() {
   for (const src of playSources) { try { src.stop(); } catch (e) {} }
   playSources.clear();
   playNext = 0;
+  S.ttsSpeaking = false;
+  S.speaking = false;
   try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {}
+  if (typeof updateIsland === 'function') updateIsland();
 }
 function playPCM(buf) {
   try {
@@ -625,14 +877,17 @@ function playPCM(buf) {
     for (let i = 0; i < i16.length; i++) f32[i] = i16[i] / 32768;
     const ab = ctx.createBuffer(1, f32.length, 24000);
     ab.copyToChannel(f32, 0);
+    if (!S.playAnalyser) { S.playAnalyser = ctx.createAnalyser(); S.playAnalyser.fftSize = 128; S.playAnalyser.smoothingTimeConstant = 0.7; }
     const src = ctx.createBufferSource();
     src.buffer = ab; src.connect(ctx.destination);
+    try { src.connect(S.playAnalyser); } catch (e) {}
     playSources.add(src);
-    src.onended = () => playSources.delete(src);
+    src.onended = () => { playSources.delete(src); updateIsland(); };
     const now = ctx.currentTime;
     if (playNext < now + 0.04) playNext = now + 0.04;
     src.start(playNext);
     playNext += ab.duration;
+    updateIsland();
   } catch (e) { /* ignore audio errors */ }
 }
 
@@ -695,7 +950,12 @@ async function startMic(mode) {
     };
     source.connect(node);
     node.connect(S.mic.ctx.destination);
+    try {
+      if (!S.mic.analyser) { S.mic.analyser = S.mic.ctx.createAnalyser(); S.mic.analyser.fftSize = 128; S.mic.analyser.smoothingTimeConstant = 0.72; }
+      source.connect(S.mic.analyser);
+    } catch (e) {}
     S.mic.source = source; S.mic.node = node; S.mic.mode = mode;
+    ensureViz();
     return true;
   } catch (err) {
     const msg = 'Microphone unavailable: ' + (err && err.message ? err.message : err);
@@ -714,6 +974,8 @@ function micFailed(msg) {
 function detachMic() {
   try { if (S.mic.node) { S.mic.node.onaudioprocess = null; S.mic.node.disconnect(); } } catch (e) {}
   try { if (S.mic.source) S.mic.source.disconnect(); } catch (e) {}
+  try { if (S.mic.analyser) S.mic.analyser.disconnect(); } catch (e) {}
+  S.mic.analyser = null; S.vizMic = null;
   S.mic.node = null; S.mic.source = null; S.mic.mode = null;
 }
 function releaseMic() {
@@ -771,6 +1033,7 @@ function renderMicState() {
   }
   const bar = $('#liveBarText');
   if (bar && (ms.wanted || ms.live)) bar.textContent = label;
+  updateIsland();
 }
 
 function updateLiveUI() {
@@ -795,6 +1058,8 @@ function updateLiveUI() {
   if (live.on || S.liveStarting || (S.micState && S.micState.wanted)) bar.classList.add('on'); else bar.classList.remove('on');
   renderMicUI();
   renderMicState();
+  updateIsland();
+  updatePanels();
 }
 
 async function toggleLive() {
@@ -908,6 +1173,9 @@ function speak(text) {
     const v = (speechSynthesis.getVoices() || []).find(x => x.name === S.settings.voice_name);
     if (v) u.voice = v;
     u.rate = Math.max(0.25, Math.min(3, Number(S.settings.voice_rate) || 1));
+    u.onstart = () => { S.ttsSpeaking = true; updateIsland(); };
+    u.onend = () => { S.ttsSpeaking = false; updateIsland(); };
+    u.onerror = () => { S.ttsSpeaking = false; updateIsland(); };
     speechSynthesis.speak(u);
   } catch (e) { /* ignore */ }
 }
@@ -984,12 +1252,14 @@ function handleEvent(msg) {
       break;
     case 'live_activity': {
       const bar = $('#liveBarText'), lb = $('#liveBar');
-      if (d.interrupted) { stopPlayback(); bar.textContent = 'Interrupted — listening'; lb.className = 'livebar on'; }
+      if (d.interrupted) { stopPlayback(); S.speaking = false; bar.textContent = 'Interrupted — listening'; lb.className = 'livebar on'; }
       else if (d.active) {
         const agent = d.who !== 'user' && d.who !== 'you';
+        S.speaking = agent;
         bar.textContent = agent ? 'Opendive is speaking…' : 'Opendive hears you…';
         lb.className = 'livebar on' + (agent ? ' agent' : '');
-      } else { bar.textContent = 'Live session active'; lb.className = 'livebar on'; }
+      } else { S.speaking = false; bar.textContent = 'Live session active'; lb.className = 'livebar on'; }
+      updateIsland();
       break;
     }
     case 'live':
@@ -1029,6 +1299,7 @@ function handleEvent(msg) {
       // The app flashes in the taskbar; focus stays on the app being controlled.
       break;
     case 'error':
+      setTimeout(updateIsland, 0);
       if (d.default_connection) {
         S.conn = Object.assign({}, defaultConn(), d.default_connection, { mode: 'default', active: true, state: 'error' });
         if (S.snap) S.snap.connection = S.conn;
@@ -1149,22 +1420,29 @@ function autoGrow(el) {
 
 // ------------------------------------------------------------------ settings
 const TABS = [
-  { id: 'general', name: 'General' },
+  { id: 'general', name: 'Appearance' },
   { id: 'providers', name: 'AI Providers' },
   { id: 'models', name: 'Models' },
   { id: 'voice', name: 'Voice & Speech' },
-  { id: 'control', name: 'Computer Control' },
   { id: 'capture', name: 'Screen Capture' },
-  { id: 'safety', name: 'Safety & Permissions' },
+  { id: 'control', name: 'PC Automation' },
+  { id: 'safety', name: 'Privacy & Security' },
   { id: 'shortcuts', name: 'Keyboard Shortcuts' },
+  { id: 'advanced', name: 'Advanced' },
+  { id: 'about', name: 'About' },
 ];
 
 function switchView(view) {
   S.view = view;
   $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + view));
   $$('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+  const scroller = $('#view-' + view);
+  if (scroller) scroller.scrollTop = 0;
   if (view === 'settings') renderSettings();
   if (view === 'workflows') renderWorkflows();
+  if (view === 'dashboard') updatePanels();
+  if (view === 'activity') renderActivityView();
+  if (view === 'assistant') { updateIsland(); updateLiveUI(); updatePanels(); drawViz(performance.now()); }
 }
 function openSettings(tab) {
   if (tab) S.tab = tab;
@@ -2437,6 +2715,22 @@ function triggerTalkShortcut() {
 function wire() {
   $$('.nav-item').forEach(b => b.addEventListener('click', () => switchView(b.dataset.view)));
   $$('#modeSeg button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  $$('[data-dash-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.dashMode)));
+  $$('[data-goto-settings]').forEach(b => b.addEventListener('click', () => openSettings(b.dataset.gotoSettings)));
+  $$('[data-view-jump]').forEach(b => b.addEventListener('click', () => switchView(b.dataset.viewJump)));
+  $$('[data-safety]').forEach(b => b.addEventListener('click', () => applySafetyMode(b.dataset.safety)));
+
+  // Cursor-reactive ambient light (throttled to one frame).
+  let lightRaf = 0, lastX = 0, lastY = 0;
+  document.addEventListener('pointermove', (e) => {
+    lastX = e.clientX; lastY = e.clientY;
+    if (lightRaf) return;
+    lightRaf = requestAnimationFrame(() => {
+      lightRaf = 0;
+      document.documentElement.style.setProperty('--mx', lastX + 'px');
+      document.documentElement.style.setProperty('--my', lastY + 'px');
+    });
+  }, { passive: true });
 
   $('#overlayToggle').addEventListener('click', async () => {
     try { await saveSettings({ overlay: !S.settings.overlay }); } catch (e) {}
@@ -2480,8 +2774,29 @@ function wire() {
   if (minBtn) minBtn.addEventListener('click', () => apiPost('/api/window/minimize-to-island').catch(e => toast('error', e.message)));
 
   $('#liveBtn').addEventListener('click', toggleLive);
-  $('#stopBtn').addEventListener('click', () => {
+  const triggerStop = (emergency) => {
+    stopPlayback();
     if (!send({ type: 'stop' })) apiPost('/api/stop').catch(e => toast('error', e.message));
+    if (emergency) {
+      const live = (S.snap && S.snap.live) || {};
+      if (live.on || S.liveStarting || (S.micState && S.micState.wanted)) toggleLive();
+      toast('warn', 'Emergency stop: actions and voice are stopped.', { timeout: 3000 });
+    }
+    updateIsland();
+  };
+  $('#stopBtn').addEventListener('click', () => triggerStop(false));
+  const dashStop = $('#dashStopBtn');
+  if (dashStop) dashStop.addEventListener('click', () => triggerStop(false));
+  const emergBtn = $('#emergencyBtn');
+  if (emergBtn) emergBtn.addEventListener('click', () => triggerStop(true));
+  const dashStart = $('#dashStartBtn');
+  if (dashStart) dashStart.addEventListener('click', () => {
+    switchView('assistant');
+    const input = $('#promptInput');
+    if (input) {
+      if (input.value.trim()) submitPrompt();
+      input.focus();
+    }
   });
 
   const safetySel = $('#liveSafetySel');
@@ -2533,8 +2848,10 @@ async function boot() {
   } catch (err) {
     toast('error', 'Could not load state: ' + err.message);
   }
+  updatePanels();
+  updateIsland();
   if (wantView === 'settings') { openSettings(wantTab || S.tab); }
-  else if (wantView === 'workflows') switchView('workflows');
+  else if (wantView === 'workflows' || wantView === 'dashboard' || wantView === 'activity') switchView(wantView);
   connectWS();
 }
 
