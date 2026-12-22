@@ -300,7 +300,7 @@ def test_web_ui_uses_glass_surfaces_and_copy():
     all_web = html + js + css
     assert "OpenDive" not in all_web
     assert "Freefall" not in all_web
-    assert "2.5.0" in js
+    assert "2.6.0" in js
     assert "2.2.0" not in all_web
     # Glass system (v3.0): translucent blur surfaces with gradient light and soft glows.
     low = css.lower()

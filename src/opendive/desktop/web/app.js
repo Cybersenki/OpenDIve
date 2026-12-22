@@ -2380,7 +2380,7 @@ function renderAbout() {
   const hero = h('div', { class: 'set-group' },
     h('div', { class: 'about-hero' },
       h('div', { class: 'about-logo' }, h('img', { src: '/assets/brand-128.png', alt: 'Opendive', width: 48, height: 48 })),
-      h('div', null, h('h2', { text: 'Opendive Desktop' }), h('p', { text: 'Version ' + (snap.version || '2.5.0') + ' · Windows' })),
+      h('div', null, h('h2', { text: 'Opendive Desktop' }), h('p', { text: 'Version ' + (snap.version || '2.6.0') + ' · Windows' })),
     ),
   );
   wrap.append(h('p', { class: 'set-intro', text: 'Opendive is a computer-use agent that sees your screen and acts on it. This desktop app is built on the Opendive engine and gives it a native Windows home: one window, no terminals, secure keys, real input, a cursor-following overlay and voice.' }));
@@ -2837,7 +2837,7 @@ function wire() {
 async function boot() {
   wire();
   renderModeUI();
-  $('#verTag').textContent = 'v2.5.0';
+  $('#verTag').textContent = 'v2.6.0';
   const bootParams = new URLSearchParams(location.search);
   const wantView = bootParams.get('view');
   const wantTab = bootParams.get('tab');

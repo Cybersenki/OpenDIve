@@ -67,7 +67,7 @@ public static class InstallerCore
 {
     public const string ProductName = "Opendive";
     public const string Publisher = "Eagox Studio";
-    public const string Version = "2.5.0";
+    public const string Version = "2.6.0";
     public const string PayloadResourceName = "Opendive.zip";
     public const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     public const string RunValueName = "Opendive";

@@ -14,12 +14,13 @@
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D4?style=for-the-badge&logo=windows11&logoColor=white" alt="Platform: Windows 10/11 x64">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=for-the-badge" alt="License: GPL-3.0"></a>
-  <img src="https://img.shields.io/badge/version-2.5.0-2563EB?style=for-the-badge" alt="Version 2.5.0">
+  <img src="https://img.shields.io/badge/version-2.6.0-2563EB?style=for-the-badge" alt="Version 2.6.0">
   <img src="https://img.shields.io/badge/telemetry-none-2EA44F?style=for-the-badge" alt="No telemetry">
 </p>
 
 <p align="center">
   <a href="https://opendive-ai.vercel.app/"><b>Website</b></a> &nbsp;·&nbsp;
+  <a href="https://opendive-ui.vercel.app/"><b>UI preview</b></a> &nbsp;·&nbsp;
   <a href="#-quick-start"><b>Quick start</b></a> &nbsp;·&nbsp;
   <a href="#-whats-new-in-v20"><b>What's new</b></a> &nbsp;·&nbsp;
   <a href="#-privacy--security"><b>Privacy</b></a> &nbsp;·&nbsp;
@@ -63,11 +64,11 @@ Opendive is a Windows-first, model-agnostic desktop agent. It pairs a native Win
 
 | | |
 |---|---|
-| **Supported target** | Windows 10/11 **x64** (v2.5.0 installers are x64 builds) |
+| **Supported target** | Windows 10/11 **x64** (v2.6.0 installers are x64 builds) |
 | **Runtime** | WebView2 for the native window (included in Windows 11). If pywebview can't start, the app falls back to Edge app mode. |
 | **For end users** | No Python needed. Everything is bundled. |
 | **macOS / Linux** | No release is provided. Don't assume they work. |
-| **Version** | **v2.5.0** (21 December 2026). Artifacts are in [`release/v2.5/`](release/v2.5/) with `SHA256SUMS.txt` and `RELEASE_NOTES.md`. |
+| **Version** | **v2.6.0** (23 December 2026). Artifacts are in [`release/v2.6/`](release/v2.6/) with `SHA256SUMS.txt` and `RELEASE_NOTES.md`. |
 
 ## What's new in v2.0
 
@@ -323,20 +324,19 @@ py -3.12 -m venv .venv
 
 The desktop command starts the bundled local UI server, window, overlay, Dynamic Island, workflow scheduler and island.
 
-### Package the v2.5.0 release
+### Package the v2.6.0 release
 
-**Requirements:** Windows 10/11 x64 with WebView2, Rust toolchain with the `x86_64-pc-windows-gnu` target, a host Python 3.13 x64 matching the bundled embeddable runtime, .NET 8 SDK (WiX 5 and the WPF setup wizard), and network access during the build. Full details are in [`release/windows/BUILD-v1.1.md`](release/windows/BUILD-v1.1.md) and [`release/v2.5/RELEASE_NOTES.md`](release/v2.5/RELEASE_NOTES.md).
+**Requirements:** Windows 10/11 x64 with WebView2, Rust toolchain with the `x86_64-pc-windows-gnu` target, a host Python 3.13 x64 matching the bundled embeddable runtime, .NET 8 SDK (WiX 5 and the WPF setup wizard), and network access during the build. Full details are in [`release/windows/BUILD-v1.1.md`](release/windows/BUILD-v1.1.md) and [`release/v2.6/RELEASE_NOTES.md`](release/v2.6/RELEASE_NOTES.md).
 
 Build the MSI, the payload setup wizard, the fallback WiX bundle and the portable executable from the repository root:
 
 ```powershell
 $env:PATH = "$HOME\.cargo\bin;$env:PATH"
 powershell -NoProfile -ExecutionPolicy Bypass -File clients\windows\packaging\build-msi.ps1 `
-  -HostPython "C:\Path\To\Python313\python.exe" -Version 2.5.0
+  -HostPython "C:\Path\To\Python313\python.exe" -Version 2.6.0
 ```
 
-Outputs are copied to `release\v2.5\Opendive-2.5.0-Setup.exe` and `release\v2.5\Opendive-2.5.0-x64.exe`, with `SHA256SUMS.txt`, `RELEASE_NOTES.md`, the license and third-party notice files. The build script does not sign, upload or publish anything.
-2.5\Opendive-2.5.0-Setup.exe` and `release2.5\Opendive-2.5.0-x64.exe`, with `SHA256SUMS.txt`, `RELEASE_NOTES.md`, the license and third-party notice files. The build script does not sign, upload or publish anything.
+Outputs are copied to `release\v2.6\Opendive-2.6.0-Setup.exe` and `release\v2.6\Opendive-2.6.0-x64.exe`, with `SHA256SUMS.txt`, `RELEASE_NOTES.md`, the license and third-party notice files. The build script does not sign, upload or publish anything.
 
 ## Known limitations
 

@@ -33,7 +33,7 @@ param(
   [ValidatePattern('^[0-9a-fA-F]{64}$')] [string] $PythonSha256 = "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38",
   # A full Python of the same major.minor that runs pip (CI: actions/setup-python).
   [string] $HostPython = "python",
-  [string] $Version = "2.5.0",
+  [string] $Version = "2.6.0",
   [string] $WixVersion = "5.0.2"
 )
 
@@ -422,6 +422,16 @@ Release date: $ReleaseDate
 - LICENSE, THIRD_PARTY_NOTICES.md: license and third-party notices.
 
 Both executables are unsigned. This build script does not upload or publish them.
+
+## What changed in 2.6.0
+
+- New Liquid Glass interface for the desktop window: deep black canvas, translucent glass surfaces, cyan / purple / mint accents and a floating glass navigation bar for Live, Dashboard, Activity, Workflows and Settings.
+- Dynamic Island in the main window mirrors the live agent state: idle, listening, thinking, speaking, acting and error, plus confirm, done, paused and stopped.
+- New Dashboard control center with mode cards, permissions, execution controls (including emergency stop) and the safety panel.
+- New Activity view with a timeline of recent actions from the live session trace.
+- Real audio-reactive voice visualizer for microphone input and playback, with push-to-talk.
+- Settings reorganized into ten sections: Appearance, AI Providers, Models, Voice & Speech, Screen Capture, PC Automation, Privacy & Security, Keyboard Shortcuts, Advanced and About.
+- Reduced-motion support and new glass design tokens (v3.0).
 
 ## What changed in 2.5.0
 
